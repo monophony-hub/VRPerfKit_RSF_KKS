@@ -38,16 +38,18 @@ git -C ThirdParty\nvapi rev-parse HEAD
 
 ## 4. Oculus PC SDK
 
-[公式 Oculus SDK for Windows](https://developer.oculus.com/downloads/package/oculus-sdk-for-windows) を入手し、利用条件を確認して展開する。アーカイブ内の LibOVR フォルダを ThirdParty にコピーする。
+[公式 Oculus SDK for Windows](https://developer.oculus.com/downloads/package/oculus-sdk-for-windows) を入手し、利用条件を確認して展開する。アーカイブ内の LibOVR/include フォルダのみを ThirdParty/LibOVR/include にコピーする。
 
 ```text
 ThirdParty/
   LibOVR/
     include/
       OVR_CAPI.h
+      OVR_CAPI_D3D.h
+      （その他の関連ヘッダー）
 ```
 
-LibOVR が二重階層にならないよう注意する。関連ヘッダーも保持する。現行 CMake は LibOVR のヘッダーを参照するが LibOVR の静的ライブラリはリンクしていない。過去の成功時の SDK バージョンは未確認。SDK は公開リポジトリへ無断で追加しない。
+LibOVR が二重階層にならないよう注意する。OVR_CAPI.h 単体では不足するため、include フォルダ全体を保持する。現行 CMake は LibOVR のヘッダーを参照するが LibOVR の静的ライブラリはリンクしていない。LibOVR の Lib、Src 等はコピー不要。include のみでローカルビルドが成功することを確認済み。過去の成功時の SDK バージョンは未確認。SDK は公開リポジトリへ無断で追加しない。
 
 ## 5. CMake とコンパイル
 
@@ -66,23 +68,23 @@ Visual Studio ジェネレータを使用する。現行 CMake は Visual Studio
 build\Release\dxgi.dll
 ```
 
-## 6. 既知の問題（修正ソース反映待ち）
+## 6. トラブルシューティング
 
-過去のローカルビルドでは RDM シェーダーの生成設定を修正して成功したとの記録がある。現在の master の CMakeLists.txt には shader_rdm_mask.h と shader_rdm_reconstruction.h の生成設定がない。元の HLSL は src/hrm/radial_density_mask.frag.hlsl と src/hrm/reconstruction.compute.hlsl。ユーザーの修正済みソースを反映するまで、クリーンビルドの成功は保証しない。
+RDM シェーダーヘッダーの生成設定不足は [PR #1](https://github.com/monophony-hub/VRPerfKit_RSF_KKS/pull/1) で修正済み。master へのマージ後、ローカルビルドの成功を確認済み。
 
 | エラー | 確認事項 |
 | --- | --- |
 | nvapi.h / nvapi64.lib 不足 | NVAPI の配置と x64 ライブラリ |
-| OVR_CAPI.h 不足 | LibOVR/include の配置 |
+| OVR_CAPI.h / OVR_CAPI_D3D.h 等の不足 | LibOVR/include 全体の配置 |
 | shader_rdm_mask.h 等の不足 | CMake の RDM シェーダー生成設定 |
 | HLSL コンパイラ不足 | Windows SDK と Visual Studio の C++ コンポーネント |
 
 ## 7. 配置・動作確認
 
-Studio を終了し、ゲーム実行ファイルと同じフォルダにある既存 dxgi.dll を別の場所へバックアップしてから差し替える。既存の vrperfkit_RSF.yml は保持する。新規導入時は README の配置手順を参照する。
+Studio を終了し、ゲーム実行ファイルと同じフォルダにある既存 dxgi.dll を別の場所へバックアップしてから差し替える。既存の vrperfkit_RSF.yml は保持する。新規導入時は [KKS_SETUP.md](KKS_SETUP.md) の配置手順と [KKS 向け設定例](vrperfkit_RSF.yml) を参照する。
 
 Studio を VR モードで起動し、vrperfkit_RSF.log、OpenVR の初期化、FFR 等の動作を確認する。問題があれば終了してバックアップを戻す。測定時はソースの SHA、SDK バージョン、設定、DLL を記録する。
 
 ## 8. 検証状況
 
-本手順は過去のローカルビルド記録と現行リポジトリに基づく。現行 master のクリーンビルドは未検証。修正済みソースの反映後に再検証する。GitHub Actions の導入は別作業とする。
+PR #1 の master へのマージ後、ユーザーの Windows 環境でローカルビルド成功を確認済み。Oculus PC SDK は LibOVR/include のみを配置した構成でもビルド成功を確認済み。SDK バージョン、NVAPI の SHA、クリーンビルドの実施条件は未確認。実機動作の再検証および GitHub Actions の導入は別作業とする。
