@@ -176,6 +176,9 @@ namespace vrperfkit {
 			hiddenMask.decreaseRadiusStep = hiddenMaskCfg["decreaseRadiusStep"].as<float>(hiddenMask.decreaseRadiusStep);
 
 			g_config.debugMode = cfg["debugMode"].as<bool>(g_config.debugMode);
+			g_config.openvrDiagnostics = cfg["openvrDiagnostics"].as<bool>(false);
+			g_config.openvrCompositorVersion = cfg["openvrCompositorVersion"].as<int>(0);
+			g_config.openvrSystemVersion = cfg["openvrSystemVersion"].as<int>(0);
 
 			g_config.dllLoadPath = cfg["dllLoadPath"].as<std::string>(g_config.dllLoadPath);
 
@@ -290,6 +293,9 @@ namespace vrperfkit {
 		} else {
 			g_config.hiddenMask.dynamic = false;
 		}
+		LOG_INFO << "[KKS diagnostics] enabled=" << g_config.openvrDiagnostics
+			<< " compositor filter=" << g_config.openvrCompositorVersion
+			<< " system filter=" << g_config.openvrSystemVersion;
 		LOG_INFO << "  Debug mode is " << PrintToggle(g_config.debugMode);
 		FlushLog();
 	}

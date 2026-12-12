@@ -1,3 +1,4 @@
+#include <atomic>
 #include "d3d11_variable_rate_shading.h"
 #include "config.h"
 #include "logging.h"
@@ -71,6 +72,7 @@ namespace vrperfkit {
 
 		if (!nvapiLoaded) {
 			NvAPI_Status result = NvAPI_Initialize();
+			if (g_config.openvrDiagnostics) LOG_INFO << "[KKS diagnostics] NvAPI_Initialize status=" << result;
 			if (result != NVAPI_OK) {
 				return;
 			}
@@ -80,6 +82,7 @@ namespace vrperfkit {
 		NV_D3D1x_GRAPHICS_CAPS caps;
 		memset(&caps, 0, sizeof(NV_D3D1x_GRAPHICS_CAPS));
 		NvAPI_Status status = NvAPI_D3D1x_GetGraphicsCapabilities(device.Get(), NV_D3D1x_GRAPHICS_CAPS_VER, &caps);
+		if (g_config.openvrDiagnostics) LOG_INFO << "[KKS diagnostics] graphics caps status=" << status << " VRS supported=" << caps.bVariablePixelRateShadingSupported;
 		if (status != NVAPI_OK || !caps.bVariablePixelRateShadingSupported) {
 			LOG_INFO << "Variable rate shading is not available.";
 			return;
@@ -320,6 +323,7 @@ namespace vrperfkit {
 	}
 
 	void D3D11VariableRateShading::EnableVRS() {
+		static std::atomic<unsigned long long> successes{0};
 		NV_D3D11_VIEWPORT_SHADING_RATE_DESC vsrd[2];
 		for (int i = 0; i < 2; ++i) {
 			vsrd[i].enableVariablePixelShadingRate = true;
@@ -337,6 +341,9 @@ namespace vrperfkit {
 		if (status != NVAPI_OK) {
 			LOG_ERROR << "Error while setting shading rates: " << status;
 			Shutdown();
+		} else if (g_config.openvrDiagnostics) {
+			auto n = ++successes;
+			if (n == 1 || n % 600 == 0) LOG_INFO << "[KKS diagnostics] EnableVRS successful calls=" << n;
 		}
 	}
 

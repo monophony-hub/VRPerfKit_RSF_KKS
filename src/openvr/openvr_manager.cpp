@@ -12,6 +12,7 @@
 #include "dxgi/dxgi_interfaces.h"
 
 #include <unordered_map>
+#include <atomic>
 
 namespace vrperfkit {
 	OpenVrManager g_openVr;
@@ -125,7 +126,16 @@ namespace vrperfkit {
 	}
 
 	void OpenVrManager::OnSubmit(OpenVrSubmitInfo &info) {
+		static std::atomic<unsigned long long> calls{0}, rejected{0}, notReady{0}, hotkeyChecks{0};
+		if (g_config.openvrDiagnostics && ++calls == 1)
+			LOG_INFO << "[KKS diagnostics] OnSubmit entered";
 		if (failed || info.texture == nullptr || info.texture->handle == nullptr) {
+			if (g_config.openvrDiagnostics) {
+				auto n = ++rejected;
+				if (n == 1 || n % 600 == 0)
+					LOG_INFO << "[KKS diagnostics] OnSubmit rejected=" << n << " failed=" << failed
+						<< " texture=" << info.texture << " handle=" << (info.texture ? info.texture->handle : nullptr);
+			}
 			return;
 		}
 
@@ -137,6 +147,8 @@ namespace vrperfkit {
 		try {
 			EnsureInit(info);
 			if (!initialized || failed) {
+				if (g_config.openvrDiagnostics && ++notReady == 1)
+					LOG_INFO << "[KKS diagnostics] EnsureInit did not complete: initialized=" << initialized << " failed=" << failed;
 				return;
 			}
 
@@ -154,6 +166,8 @@ namespace vrperfkit {
 			failed = true;
 		}
 
+		if (g_config.openvrDiagnostics && ++hotkeyChecks == 1)
+			LOG_INFO << "[KKS diagnostics] CheckHotkeys reached";
 		CheckHotkeys();
 	}
 

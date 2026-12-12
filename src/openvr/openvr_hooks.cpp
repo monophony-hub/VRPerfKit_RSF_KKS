@@ -5,6 +5,8 @@
 #include "openvr.h"
 #include "openvr_manager.h"
 #include "resolution_scaling.h"
+#include <atomic>
+#include <cstdio>
 
 namespace vrperfkit {
 	extern HMODULE g_moduleSelf;
@@ -13,8 +15,27 @@ namespace vrperfkit {
 		void *g_clientCoreInstance = nullptr;
 		int g_compositorVersion = 0;
 		int g_systemVersion = 0;
+		std::atomic<unsigned long long> submitCalls{0}, poseCalls{0}, sizeCalls{0}, handoffCalls{0};
+		void TraceCall(const char *name, std::atomic<unsigned long long>& counter) {
+			if (!g_config.openvrDiagnostics) return;
+			const auto n = ++counter;
+			if (n == 1 || n % 600 == 0)
+				LOG_INFO << "[KKS diagnostics] " << name << " cumulative calls=" << n;
+		}
+		bool SelectVersion(const char *name, const char *format, int selected, int preferred, int &result) {
+			unsigned int version = 0;
+			if (std::sscanf(name, format, &version) != 1) return false;
+			if (selected != 0 || (preferred != 0 && version != static_cast<unsigned int>(preferred))) {
+				if (g_config.openvrDiagnostics)
+					LOG_INFO << "[KKS diagnostics] skipping " << name << " selected=" << selected << " filter=" << preferred;
+				return false;
+			}
+			result = static_cast<int>(version);
+			return true;
+		}
 
 		void IVRSystemHook_GetRecommendedRenderTargetSize(vr::IVRSystem *self, uint32_t *pnWidth, uint32_t *pnHeight) {
+			TraceCall("GetRecommendedRenderTargetSize", sizeCalls);
 			hooks::CallOriginal(IVRSystemHook_GetRecommendedRenderTargetSize)(self, pnWidth, pnHeight);
 
 			if (pnWidth == nullptr || pnHeight == nullptr) {
@@ -25,6 +46,7 @@ namespace vrperfkit {
 		}
 
 		vr::EVRCompositorError IVRCompositor009Hook_Submit(vr::IVRCompositor *self, vr::EVREye eEye, const vr::Texture_t *pTexture, const vr::VRTextureBounds_t *pBounds, vr::EVRSubmitFlags nSubmitFlags) {
+			TraceCall("Submit", submitCalls);
 			OpenVrSubmitInfo info { eEye, pTexture, pBounds, nSubmitFlags };
 			g_openVr.OnSubmit(info);
 			g_openVr.PreCompositorWorkCall(true);
@@ -58,6 +80,7 @@ namespace vrperfkit {
 
 		vr::EVRCompositorError IVRCompositorHook_WaitGetPoses(vr::IVRCompositor *self, vr::TrackedDevicePose_t *pRenderPoseArray, uint32_t unRenderPoseArrayCount,
 				vr::TrackedDevicePose_t *pGamePoseArray, uint32_t unGamePoseArrayCount) {
+			TraceCall("WaitGetPoses", poseCalls);
 			g_openVr.PreWaitGetPoses();
 			auto error = hooks::CallOriginal(IVRCompositorHook_WaitGetPoses)(self, pRenderPoseArray, unRenderPoseArrayCount, pGamePoseArray, unGamePoseArrayCount);
 			g_openVr.PostWaitGetPoses();
@@ -68,6 +91,7 @@ namespace vrperfkit {
 		}
 
 		void IVRCompositorHook_PostPresentHandoff(vr::IVRCompositor *self) {
+			TraceCall("PostPresentHandoff", handoffCalls);
 			g_openVr.PreCompositorWorkCall();
 			hooks::CallOriginal(IVRCompositorHook_PostPresentHandoff)(self);
 			g_openVr.PostCompositorWorkCall();
@@ -142,7 +166,19 @@ namespace vrperfkit {
 			}
 		}
 
-		if (g_compositorVersion == 0 && std::sscanf(interfaceName, "IVRCompositor_%u", &g_compositorVersion)) {
+		// Only inspect known C++ vtable layouts; FnTable has a different ABI.
+		unsigned int observed = 0;
+		if (g_config.openvrDiagnostics) {
+			if (std::sscanf(interfaceName, "IVRCompositor_%u", &observed) == 1 && (observed == 26 || observed == 29)) {
+				auto table = *reinterpret_cast<void***>(instance);
+				LOG_INFO << "[KKS diagnostics] " << interfaceName << " instance=" << instance
+					<< " WaitGetPoses=" << table[2] << " Submit=" << table[5] << " PostPresentHandoff=" << table[7];
+			} else if (std::sscanf(interfaceName, "IVRSystem_%u", &observed) == 1 && (observed == 22 || observed == 26)) {
+				auto table = *reinterpret_cast<void***>(instance);
+				LOG_INFO << "[KKS diagnostics] " << interfaceName << " GetRecommendedRenderTargetSize=" << table[0];
+			}
+		}
+		if (SelectVersion(interfaceName, "IVRCompositor_%u", g_compositorVersion, g_config.openvrCompositorVersion, g_compositorVersion)) {
 			// FIXME: investigate older versions
 			if (g_compositorVersion >= 15) {
 				hooks::InstallVirtualFunctionHook("IVRCompositor::WaitGetPoses", instance, 2, (void*)&IVRCompositorHook_WaitGetPoses);
@@ -164,7 +200,7 @@ namespace vrperfkit {
 			}
 		}
 
-		if (g_systemVersion == 0 && std::sscanf(interfaceName, "IVRSystem_%u", &g_systemVersion)) {
+		if (SelectVersion(interfaceName, "IVRSystem_%u", g_systemVersion, g_config.openvrSystemVersion, g_systemVersion)) {
 			uint32_t methodPos = (g_systemVersion >= 9 ? 0 : 1);
 			hooks::InstallVirtualFunctionHook("IVRSystem::GetRecommendedRenderTargetSize", instance, methodPos, (void*)&IVRSystemHook_GetRecommendedRenderTargetSize);
 		}

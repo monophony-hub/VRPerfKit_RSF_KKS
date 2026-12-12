@@ -77,6 +77,9 @@ namespace vrperfkit {
 		FixedFoveatedConfig ffr;
 		HiddenRadialMask hiddenMask;
 		bool debugMode = false;
+		bool openvrDiagnostics = false;
+		int openvrCompositorVersion = 0;
+		int openvrSystemVersion = 0;
 		std::string dllLoadPath = "";
 		int dynamicFramesCheck = 1;
 	};
